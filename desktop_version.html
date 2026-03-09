@@ -1,0 +1,109 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Service Area Checker - Grandview TX</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+body { font-family: Arial, sans-serif; margin:30px; }
+.container { max-width:900px; margin:auto; }
+h2 { margin-bottom:10px; }
+input { padding:10px; font-size:16px; width:320px; }
+button { padding:10px 16px; font-size:16px; margin-left:6px; cursor:pointer; }
+.result { margin-top:15px; font-weight:bold; font-size:20px; }
+.small { margin-top:5px; color:#555; font-size:14px; }
+#map { height:500px; margin-top:20px; border-radius:10px; border:1px solid #ccc; }
+</style>
+</head>
+<body>
+
+<div class="container">
+<h2>Service Area Checker</h2>
+<p>Enter a ZIP code or full address to see if it falls within the 200‑mile service radius of Grandview, TX.</p>
+
+<input id="locationInput" placeholder="ZIP code or address">
+<button onclick="checkLocation()">Check</button>
+
+<div class="result" id="result"></div>
+<div class="small" id="distance"></div>
+
+<div id="map"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const grandviewLat = 32.2696;
+const grandviewLon = -97.1797;
+const radiusMiles = 200;
+const radiusMeters = radiusMiles * 1609.34;
+
+const map = L.map('map').setView([grandviewLat, grandviewLon], 6);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+maxZoom: 18,
+attribution: '© OpenStreetMap'
+}).addTo(map);
+
+L.circle([grandviewLat, grandviewLon], {radius: radiusMeters}).addTo(map);
+L.marker([grandviewLat, grandviewLon]).addTo(map).bindPopup("Grandview, TX");
+
+let userMarker=null;
+
+function haversine(lat1, lon1, lat2, lon2){
+const R=3958.8;
+const dLat=(lat2-lat1)*Math.PI/180;
+const dLon=(lon2-lon1)*Math.PI/180;
+const a=Math.sin(dLat/2)**2+Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+const c=2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+return R*c;
+}
+
+async function getCoords(input){
+if(/^\d{5}$/.test(input)){
+const r=await fetch("https://api.zippopotam.us/us/"+input);
+const d=await r.json();
+return {lat:parseFloat(d.places[0].latitude),lon:parseFloat(d.places[0].longitude),label:d.places[0]['place name']};
+}else{
+const r=await fetch("https://nominatim.openstreetmap.org/search?format=json&q="+encodeURIComponent(input));
+const d=await r.json();
+return {lat:parseFloat(d[0].lat),lon:parseFloat(d[0].lon),label:d[0].display_name};
+}
+}
+
+async function checkLocation(){
+const input=document.getElementById("locationInput").value.trim();
+if(!input) return;
+
+const result=document.getElementById("result");
+const distText=document.getElementById("distance");
+
+try{
+const loc=await getCoords(input);
+const dist=haversine(grandviewLat,grandviewLon,loc.lat,loc.lon);
+
+if(userMarker) map.removeLayer(userMarker);
+userMarker=L.marker([loc.lat,loc.lon]).addTo(map).bindPopup(loc.label).openPopup();
+map.setView([loc.lat,loc.lon],7);
+
+distText.textContent="Distance from Grandview: "+dist.toFixed(2)+" miles";
+
+if(dist<=200){
+result.textContent="Inside Service Area";
+result.style.color="green";
+}else if(dist>200 && dist<=201){
+result.textContent="Boundary – Check With Management";
+result.style.color="orange";
+}else{
+result.textContent="Outside Service Area";
+result.style.color="red";
+}
+}catch(e){
+result.textContent="Location not found.";
+distText.textContent="";
+}
+}
+</script>
+
+</body>
+</html>
